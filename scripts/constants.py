@@ -986,6 +986,7 @@ ACCOUNT_PROBE_SECONDS = 4       # 로그인 쪽이 살아 있나 재 보는 요�
 HISTORY_MAX = 300               # 계정 생성 기록 상한 — 넘치면 오래된 것부터(즐겨찾기는 남김). 1 KB × 300 × 3,000명 ≈ RTDB 무료 1 GB
 PARAPET = {"height": 1.0, "width": 0.25, "min_area": 30.0}   # 옥상 난간벽 m — 높이 1.0 m(건축물의 피난·방화구조 규칙 옥상 난간 1.2 m보다 낮은 매스 표현값), 이보다 작은 동(㎡)은 뺀다
 FLOOR_LINE_MIN_FLOORS = 2       # 층 구분선은 이 층수 이상인 동만(층고 = 높이 ÷ 지상층수)
+FLOOR_LINE_STORY_HEIGHT = 3.0   # m — 층수가 없는 동(Overture·OSM 대부분)은 층 구분선만 높이 ÷ 이 값(반올림, 최소 1층)으로 층수를 추정. 건물 속성·조서·도면은 데이터 층수 그대로
 WALL = {"sample": 2.0, "probe": 2.0, "min_rise": 0.8, "max_rise": 15.0, "width": 0.4, "coping": 0.2, "embed": 0.3}   # 옹벽 — 선 양쪽 probe m 지반 고저차가 min_rise 이상인 구간만 세로 벽(높은 쪽 + coping, 낮은 쪽 − embed). 수치지형도 옹벽은 높이 속성이 없다
 FENCE = {"height": 1.8, "width": 0.2, "sample": 3.0}   # 담장 — 수치지형도 담장('담', 문주 제외)·OSM barrier=wall|fence
 TREES = {   # 가로수 — 수종 → (높이, 수관 지름 m, 모양 sphere|cone). 서울 가로수 2024 상위 수종 기준 대략값. 없는 수종은 default

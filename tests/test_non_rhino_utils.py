@@ -740,8 +740,25 @@ class DetailTest(unittest.TestCase):
         self.assertTrue(inner and all(abs(min(x, y, 20 - x, 20 - y) - constants.PARAPET["width"]) < 1e-6 for x, y in inner))   # 지붕 쪽으로 들인다
 
     def test_floor_rings(self):
-        rings = u.get_floor_rings([([[self.SQUARE]], 10.0, 12.0, 4), ([[self.SQUARE]], 0.0, 3.0, 1)], 2)
+        rings, estimated = u.get_floor_rings([([[self.SQUARE]], 10.0, 12.0, 4), ([[self.SQUARE]], 0.0, 3.0, 1)], 2, 3.0)
         self.assertEqual([round(pts[0][2], 3) for pts, _closed in rings], [13.0, 16.0, 19.0])   # 1층 위부터 지붕 아래까지, 단층은 뺀다
+        self.assertEqual(estimated, [])
+
+    def test_floor_count_estimate(self):
+        self.assertEqual(u.get_floor_count(5, 30.0, 3.0), (5, False))     # 데이터 층수가 높이보다 먼저
+        self.assertEqual(u.get_floor_count(None, 21.4, 3.0), (7, True))   # 층수 없음(Overture) → 21.4 ÷ 3 = 7.1 → 7층
+        self.assertEqual(u.get_floor_count(0, 7.5, 3.0), (3, True))       # 0도 없음 — 2.5는 올림(파이썬 round의 짝수 맞춤이 아니다)
+        self.assertEqual(u.get_floor_count(0, 1.0, 3.0), (1, True))       # 최소 1층
+        self.assertEqual(u.get_floor_count(0, 0.0, 3.0), (0, False))      # 높이도 없으면 선 없음
+
+    def test_floor_rings_estimate(self):
+        buildings = [([[self.SQUARE]], 0.0, 10.0, 0),      # 층수 없음 → 10 ÷ 3 = 3층 → 선 2개(층고 10/3)
+                     ([[self.SQUARE]], 0.0, 4.0, None),    # 추정 1층 → 선 없음(2층 미만)
+                     ([[self.SQUARE]], 0.0, 0.0, 0),       # 높이도 없음 → 선 없음
+                     ([[self.SQUARE]], 0.0, 9.0, 2)]       # 데이터 2층 → 높이와 상관없이 2층(선 1개)
+        rings, estimated = u.get_floor_rings(buildings, 2, 3.0)
+        self.assertEqual([round(pts[0][2], 3) for pts, _closed in estimated], [3.333, 6.667])
+        self.assertEqual([round(pts[0][2], 3) for pts, _closed in rings], [4.5])
 
     def test_retaining_wall(self):
         step = lambda x, y: 10.0 if y > 0 else 6.0   # y = 0 선에서 4 m 단

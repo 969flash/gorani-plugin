@@ -640,13 +640,15 @@ def build_buildings(prepared, ground):
         items.append(BakeItem(_layer("Buildings"), "buildings", verts=verts, faces=faces,
                               attrs={"COUNT": str(counts["buildings"]), "HEIGHT_SRC": "see tables/buildings.csv"},
                               face_attrs={"building_id": ids, "height": heights, "floors": floors}))
-    parapet, floor_rings = get_roof_details(prepared, roofs)
+    parapet, floor_rings, estimated_rings = get_roof_details(prepared, roofs)
     if parapet:
         items.append(BakeItem(_layer("Buildings::parapet"), "parapet", verts=parapet[0], faces=parapet[1],
                               attrs={"KIND": "parapet", "HEIGHT_M": "%g" % constants.PARAPET["height"]}))
     if floor_rings:
         items.append(BakeItem(_layer("Buildings::floors"), "floor_lines", polylines=floor_rings, attrs={"KIND": "floor_line"}))
-    counts.update(parapet_faces=len(parapet[1]) if parapet else 0, floor_lines=len(floor_rings))
+    if estimated_rings:   # 층수 없는 동은 높이로 추정한 층선 — 따로 묶어 FLR_SRC로 표시
+        items.append(BakeItem(_layer("Buildings::floors"), "floor_lines_estimated", polylines=estimated_rings, attrs={"KIND": "floor_line", "FLR_SRC": "estimate"}))
+    counts.update(parapet_faces=len(parapet[1]) if parapet else 0, floor_lines=len(floor_rings) + len(estimated_rings), floor_lines_estimated=len(estimated_rings))
     warnings = []
     if skipped:
         warnings.append({"level": "warn", "code": "skipped", "text": tr("건물 {0}동 건너뜀 — 투영·압출 실패", len(skipped)),
