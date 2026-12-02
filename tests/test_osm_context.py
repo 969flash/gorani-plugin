@@ -9,12 +9,14 @@ import struct
 import sys
 import tempfile
 import unittest
+import urllib.parse
 import zlib
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
 import constants  # noqa: E402
 import non_rhino_utils  # noqa: E402
 import osm_context  # noqa: E402
+import remote_config  # noqa: E402
 
 
 def _png(width, height, rows, filter_type=1):
@@ -186,6 +188,23 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(osm_context.get_building_use({"building": "yes", "amenity": "library"}), "10000")
         for value in constants.OSM_PUBLIC_USE:   # Overpass가 시설 면을 받아 와야 용도를 줄 수 있다
             self.assertIn(value, constants.OSM_OVERPASS_QUERY)
+
+    def test_remote_queries_unchanged(self):
+        """REMOTE_KEYS 질의 상수는 0.4.0과 같은 값 — 바꾸면 옛 설치본도 부분까지 받는다(쓰지 않으면서). 부분 줄은 새 코드만 붙인다."""
+        self.assertEqual(constants.OSM_OVERPASS_BUILDINGS, 'way["building"]; relation["building"]["type"="multipolygon"];')
+        for name in ("OSM_OVERPASS_QUERY", "OSM_OVERPASS_BUILDING_QUERY", "OSM_OVERPASS_BUILDINGS"):
+            self.assertNotIn("building:part", getattr(constants, name))
+        self.assertNotIn("OSM_OVERPASS_BUILDING_PARTS", remote_config.REMOTE_KEYS)
+        sent = []
+        saved = osm_context._fetch
+        osm_context._fetch = lambda url, data=None, timeout=None: sent.append(urllib.parse.unquote_plus(data.decode("utf-8"))) or b'{"elements": []}'
+        try:
+            for query in (None, constants.OSM_OVERPASS_BUILDING_QUERY, constants.OSM_OVERPASS_QUERY.replace(constants.OSM_OVERPASS_BUILDINGS, "")):
+                osm_context._CACHE.clear()
+                osm_context.get_overpass_elements((0.0, 0.0, 10.0, 10.0), query, ("https://a/api",))
+        finally:
+            osm_context._fetch = saved
+        self.assertEqual(["building:part" in q for q in sent], [True, True, False])   # 건물 줄 뺀 질의(일본)에는 붙이지 않는다
 
     def test_building_parts(self):
         """외곽을 거의 덮는 부분(building:part)은 외곽 대신 각자 높이로, 덜 덮으면 외곽만, 외곽 없는 부분은 그대로(마드리드 카탈로그 수입본)."""

@@ -107,12 +107,14 @@ def _wait_retry(seconds, attempt, total, on_wait):
 def get_overpass_elements(bounds, query=None, endpoints=None, on_wait=None):
     # type: (tuple, str, tuple, object) -> list
     """bounds 안 OSM 요소(out geom). query = Overpass 질의 틀({bbox} 자리, 기본 constants.OSM_OVERPASS_QUERY), endpoints = 미러(기본 전부).
+    건물 줄(OSM_OVERPASS_BUILDINGS)이 든 질의에는 부분 줄(OSM_OVERPASS_BUILDING_PARTS)을 붙인다.
     미러를 차례로 시도한다. 첫 서버가 붐비면 OSM_RETRY_WAITS만큼 쉬며 다시 묻는다(on_wait = 기다리는 동안 진행 문구 콜백 — 취소 예외는 그대로 올라간다).
     실패하면 RuntimeError."""
     if os.environ.get(constants.OSM_FALLBACK_FORCE_ENV) == "1":   # 대체 경로 재현 — 서버가 붐빈 것처럼
         raise RuntimeError(tr("OSM(Overpass) 서버가 붐빕니다. 1~2분 뒤 다시 시도하세요") + "\n" + constants.OSM_FALLBACK_FORCE_ENV)
     bbox = "%.6f,%.6f,%.6f,%.6f" % _get_lnglat_bbox(bounds)
     query = (query or constants.OSM_OVERPASS_QUERY).replace("{bbox}", bbox)
+    query = query.replace(constants.OSM_OVERPASS_BUILDINGS, constants.OSM_OVERPASS_BUILDINGS + " " + constants.OSM_OVERPASS_BUILDING_PARTS)   # 건물 줄이 있는 질의에만 부분 줄
     key = ("overpass", query)
     if key in _CACHE:
         return _CACHE[key]

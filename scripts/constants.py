@@ -268,14 +268,9 @@ OSM_MIRROR_TIMEOUT_SECONDS = 30   # 두 번째 미러부터 — 다 죽은 날 �
 # 2026-11-04 GA: 해외 생성의 26 %(10/39)가 osm_failed — 다시 재 보니 overpass-api.de 502, openstreetmap.fr은 403('white-listed usages only'),
 # 잠시 뒤 같은 질의는 53.7 s에 받아졌다(Innsbruck 1 km). 기다림을 늘려 세 번까지(합 50 s). 시간 초과는 다시 묻지 않는다(한 번에 60 s)
 OSM_RETRY_WAITS = (5.0, 15.0, 30.0)   # s — 첫 서버가 429·502·503·504·runtime error일 때 n번째 다시 묻기 전 기다림
-# 건물 줄 — 외곽(building)과 부분(building:part, Simple 3D Buildings). 부분이 외곽을 거의 덮으면 외곽 대신 부분을 각자 높이로 쓴다(osm_context._get_buildings).
-# 스페인 OSM 건물은 카탈로그(Catastro) 수입본이라 층수가 부분에만 있다 — 마드리드 솔 500 m: 외곽 중 높이·층수 19.8 %, 부분 98.3 %(2026-12-03 Overpass 실측)
-OSM_OVERPASS_BUILDINGS = 'way["building"]; relation["building"]["type"="multipolygon"]; way["building:part"]; relation["building:part"]["type"="multipolygon"];'
-OSM_PART_COVERAGE = 0.9   # 땅에서 시작하는 부분의 넓이 합 ÷ 외곽 넓이가 이 이상이면 외곽 대신 부분. 아래면 외곽만(부분 무시 — 부분이 탑만 그린 외곽의 나머지가 빠지지 않게).
-# 2026-12-03 실측(부분 있는 외곽 중 0.9 미만): 마드리드 솔 33/301, 베를린 브란덴부르크 문 15/29(지붕 부분만 있는 외곽), 뉴욕 타임스스퀘어 22/101
 OSM_OVERPASS_QUERY = """[out:json][timeout:55][bbox:{bbox}];
 (
-  %s
+  way["building"]; relation["building"]["type"="multipolygon"];
   way["highway"]; way["railway"];
   way["waterway"]; way["natural"="water"]; relation["natural"="water"]; way["landuse"~"^(reservoir|basin|grass|forest|meadow|recreation_ground|village_green|cemetery)$"];
   way["leisure"~"^(park|garden|pitch|playground)$"]; relation["leisure"="park"]; way["natural"~"^(wood|scrub|grassland)$"];
@@ -285,7 +280,16 @@ OSM_OVERPASS_QUERY = """[out:json][timeout:55][bbox:{bbox}];
   way["leisure"="sports_centre"]; way["place"="square"];
   way["area:highway"]; way["amenity"="parking"]; relation["amenity"="parking"]["type"="multipolygon"];
 );
-out geom;""" % OSM_OVERPASS_BUILDINGS   # 역·시설 줄은 OSM_PUBLIC_USE와 맞춘다(tests/test_osm_context가 확인). 도로면 폴리곤(area:highway, 드묾)·주차장 면은 포장면으로
+out geom;"""   # 역·시설 줄은 OSM_PUBLIC_USE와 맞춘다(tests/test_osm_context가 확인). 도로면 폴리곤(area:highway, 드묾)·주차장 면은 포장면으로
+# 일본(PLATEAU 팩이 있는 곳)은 건물 줄을 빼고 도로·수계·녹지를 먼저 묻고, OSM 건물(PLATEAU 빈 곳 메우기)은 따로 첫 미러에만 묻는다.
+# 도심은 OSM 건물이 많아 한 질의가 통째로 시간 초과됐다(2026-10-22 Rhino 시험: 도쿄타워·시부야·후쿠오카 덴진 — 7곳 중 3곳 도로 없음)
+OSM_OVERPASS_BUILDINGS = 'way["building"]; relation["building"]["type"="multipolygon"];'
+# 건물 부분 줄(building:part, Simple 3D Buildings) — 새 판만 질의에 붙인다(osm_context.get_overpass_elements가 OSM_OVERPASS_BUILDINGS 뒤에).
+# 위 세 질의 상수는 REMOTE_KEYS라 값을 바꾸면 0.3.5~0.4.0 설치본도 부분을 받는다(쓰지 않으면서 마드리드 요소 약 3배) — 그래서 따로 둔다(tests/test_osm_context가 확인).
+# 스페인 OSM 건물은 카탈로그(Catastro) 수입본이라 층수가 부분에만 있다 — 마드리드 솔 500 m: 외곽 중 높이·층수 19.8 %, 부분 98.3 %(2026-12-03 Overpass 실측)
+OSM_OVERPASS_BUILDING_PARTS = 'way["building:part"]; relation["building:part"]["type"="multipolygon"];'
+OSM_PART_COVERAGE = 0.9   # 땅에서 시작하는 부분의 넓이 합 ÷ 외곽 넓이가 이 이상이면 외곽 대신 부분(osm_context._get_buildings). 아래면 외곽만(부분 무시 — 부분이 탑만 그린 외곽의 나머지가 빠지지 않게).
+# 2026-12-03 실측(부분 있는 외곽 중 0.9 미만): 마드리드 솔 33/301, 베를린 브란덴부르크 문 15/29(지붕 부분만 있는 외곽), 뉴욕 타임스스퀘어 22/101
 # 디테일(켠 옵션만) — 본 질의와 따로 첫 미러에만 묻고, 못 받으면 디테일만 빼고 만든다(osm_context.load). 본 질의를 키우면 붐빌 때 도로·건물까지 통째로 시간 초과된다.
 # 파리 2 km 사각형 3.1 MB(나무 9,059개가 70 %), 500 m 0.37 MB, 뉴욕 500 m 0.05 MB(2026-11-13 실측 — 같은 시각 overpass-api.de 502 여러 번)
 OSM_OVERPASS_DETAIL_PARTS = {
@@ -299,8 +303,6 @@ OSM_OVERPASS_DETAIL_QUERY = """[out:json][timeout:25][bbox:{bbox}];
   %s
 );
 out geom;"""
-# 일본(PLATEAU 팩이 있는 곳)은 건물 줄을 빼고 도로·수계·녹지를 먼저 묻고, OSM 건물(PLATEAU 빈 곳 메우기)은 따로 첫 미러에만 묻는다.
-# 도심은 OSM 건물이 많아 한 질의가 통째로 시간 초과됐다(2026-10-22 Rhino 시험: 도쿄타워·시부야·후쿠오카 덴진 — 7곳 중 3곳 도로 없음)
 OSM_OVERPASS_BUILDING_QUERY = """[out:json][timeout:25][bbox:{bbox}];
 (
   %s
