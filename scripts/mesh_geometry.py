@@ -34,7 +34,7 @@ import constants
 import context_report
 import non_rhino_utils
 from context_geometry import (CLASS_LAYERS, GROUND_CLASSES, SITE_CUT_CLASSES, SITE_LAYERS, SITE_ORIGINAL_CLASSES, TOPO_SOURCE_ID, ContextGeo, NearestXYZ,
-                              get_bridge_decks, get_building_attrs, get_building_parts, get_class_polygons, get_clip_ring, get_clipped_curves, get_deck_attrs,
+                              get_bridge_decks, get_building_attrs, get_building_parts, get_class_polygons, get_clip_ring, get_clipped_curves, get_contour_lines, get_deck_attrs,
                               get_deck_z, get_detail, get_detail_meshes, get_pier_check, get_roof_details, get_structure_lines, get_trees, get_marking_style, get_marking_z, get_markings, get_parts, get_platform_levels, get_rail_detail, get_tin_points,
                               get_zoning_rings, split_on_decks)
 from i18n import tr
@@ -800,6 +800,11 @@ def build(prepared):
     """지형 → 건물 → 커브 순으로 전부 만들어 ContextGeo로 묶는다(phase 'terrain' 전체). 2D 도면(BM::)은 .ai·SVG로 충분해 메시판에서 뺀다."""
     meshes, tris, counts = build_terrain(prepared)
     items = _get_terrain_items(meshes, counts)
+    contours = {}   # 등고선(표고 높이) — 레이어(주곡선·계곡선)마다 객체 하나
+    for layer, line, z, _kind in get_contour_lines(prepared):
+        contours.setdefault(layer, []).append((get_local_pts(line, prepared.origin, z), False))
+    items += [BakeItem(_layer(layer), "contours_" + layer.rpartition("::")[2], polylines=lines, attrs={"KIND": layer.rpartition("::")[2], "SRC": TOPO_SOURCE_ID})
+              for layer, lines in sorted(contours.items())]
     b_items, b_counts, skipped, warnings = build_buildings(prepared, meshes["all"])
     items += b_items
     ground = _Ground(*meshes["all"])   # 선로가 쓰는 최종 지반 높이(차도는 내린 뒤)

@@ -182,6 +182,23 @@ def get_zoning_rings(prepared):
     return rings
 
 
+def get_contour_lines(prepared):
+    # type: (object) -> list
+    """지형 메시와 함께 굽는 원천 등고선 ``[(레이어, 세계좌표 선, 표고, 구분)]`` — 국내 수치지형도 N3L_F0010000(features terrain/contour, TIN 입력과 같은 선).
+    범위 bbox와 겹치는 것을 범위 링으로 자른다(지형 메시와 같은 테두리). 계곡선은 Terrain::contours::index, 나머지(주곡선 등)는 ::main.
+    해외(격자 지형)는 원천 등고선이 없어 빈 목록 — 메시에서 새로 뽑지 않는다(Rhino _Contour 명령이 한 번에 한다)."""
+    clip = get_clip_ring(prepared)
+    ex0, ey0, ex1, ey1 = non_rhino_utils.get_bbox(prepared.extent_ring)
+    lines = []
+    for f in prepared.context.get_features("terrain", "contour"):
+        if f.value is None or f.geometry.get("type") != "LineString" or f.max_x < ex0 or f.min_x > ex1 or f.max_y < ey0 or f.min_y > ey1:
+            continue
+        kind = str((f.attrs or {}).get("구분") or "")
+        layer = "Terrain::contours::index" if kind == "계곡선" else "Terrain::contours::main"
+        lines += [(layer, line, float(f.value), kind) for line in get_clipped_curves([], [f.geometry["coordinates"]], clip)[1]]
+    return lines
+
+
 # [blender-cut]
 def _get_ring_crv(ring, origin, z):
     # type: (list, tuple, float) -> rg.PolylineCurve
@@ -1385,6 +1402,9 @@ def _get_terrain_items(prepared, meshes, counts):
         if f.value is not None and min_x <= x <= max_x and min_y <= y <= max_y:
             items.append(BakeItem(_layer("Terrain::struct_pts"), rg.Point(get_local_pts([(x, y)], prepared.origin, float(f.value))[0]),
                                   {"SRC": TOPO_SOURCE_ID, "ELEV_M": "%g" % f.value, "KIND": "spot_struct"}))
+    for layer, line, z, kind in get_contour_lines(prepared):   # 등고선 커브(표고 높이) — 지형 메시와 같은 로컬 좌표
+        items.append(BakeItem(_layer(layer), rg.PolylineCurve(get_local_pts(line, prepared.origin, z)),
+                              {"SRC": TOPO_SOURCE_ID, "ELEV_M": "%g" % z, "KIND": layer.rpartition("::")[2], "GUBUN": kind}, "%g" % z))
     return items
 
 
