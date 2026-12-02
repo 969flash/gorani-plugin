@@ -107,12 +107,14 @@ def _wait_retry(seconds, attempt, total, on_wait):
 def get_overpass_elements(bounds, query=None, endpoints=None, on_wait=None):
     # type: (tuple, str, tuple, object) -> list
     """bounds 안 OSM 요소(out geom). query = Overpass 질의 틀({bbox} 자리, 기본 constants.OSM_OVERPASS_QUERY), endpoints = 미러(기본 전부).
+    건물 줄(OSM_OVERPASS_BUILDINGS)이 든 질의에는 부분 줄(OSM_OVERPASS_BUILDING_PARTS)을 붙인다.
     미러를 차례로 시도한다. 첫 서버가 붐비면 OSM_RETRY_WAITS만큼 쉬며 다시 묻는다(on_wait = 기다리는 동안 진행 문구 콜백 — 취소 예외는 그대로 올라간다).
     실패하면 RuntimeError."""
     if os.environ.get(constants.OSM_FALLBACK_FORCE_ENV) == "1":   # 대체 경로 재현 — 서버가 붐빈 것처럼
         raise RuntimeError(tr("OSM(Overpass) 서버가 붐빕니다. 1~2분 뒤 다시 시도하세요") + "\n" + constants.OSM_FALLBACK_FORCE_ENV)
     bbox = "%.6f,%.6f,%.6f,%.6f" % _get_lnglat_bbox(bounds)
     query = (query or constants.OSM_OVERPASS_QUERY).replace("{bbox}", bbox)
+    query = query.replace(constants.OSM_OVERPASS_BUILDINGS, constants.OSM_OVERPASS_BUILDINGS + " " + constants.OSM_OVERPASS_BUILDING_PARTS)   # 건물 줄이 있는 질의에만 부분 줄
     key = ("overpass", query)
     if key in _CACHE:
         return _CACHE[key]
@@ -248,25 +250,97 @@ def get_building_use(tags):
     return constants.OSM_BUILDING_USE.get(tags.get("building", ""), "") or constants.OSM_PUBLIC_USE.get(tags.get("amenity") or tags.get("leisure") or "", "")
 
 
+def get_min_height(tags, height):
+    # type: (dict, float) -> float
+    """떠 있는 부분(building:part)의 바닥 높이 m — min_height, 없으면 building:min_level × 층고(타일 대체는 render_min_height). 0 이하·높이 이상이면 0."""
+    if "render_min_height" in tags:
+        low = float(tags["render_min_height"] or 0)
+    else:
+        low = _parse_meters(tags.get("min_height", "")) or constants.FLOOR_HEIGHT_DEFAULT[1] * int(_parse_meters(tags.get("building:min_level", "")))
+    return round(low, 2) if 0 < low < height else 0.0
+
+
+_PART_HEIGHT_KEYS = ("height", "building:levels", "render_height")   # 부분에 이 중 하나라도 있으면 외곽의 높이·층수를 물려받지 않는다
+
+
+def _get_part_tags(outline_tags, part_tags):
+    # type: (dict, dict) -> dict
+    """외곽 태그(용도·이름·지하층) 위에 부분 태그. 높이·층수는 부분에 없을 때만 외곽 것을, 떠 있는 높이는 물려받지 않는다."""
+    own_height = any(key in part_tags for key in _PART_HEIGHT_KEYS)
+    tags = {k: v for k, v in outline_tags.items() if k not in ("min_height", "building:min_level", "render_min_height") and not (own_height and k in _PART_HEIGHT_KEYS)}
+    tags.update(part_tags)
+    return tags
+
+
+def _get_inner_point(geometry, bounds):
+    # type: (dict, tuple) -> tuple
+    """면 안의 점 — bbox 가운데 높이의 가로선이 면(구멍 빼고)을 지나는 구간 중 가장 긴 것의 가운데(ㄷ자 부분도 안).
+    bbox 가운데·정점 평균은 ㄷ자 부분에서 밖에 떨어져 외곽을 못 찾고 외곽과 겹쳐 나왔다(2026-12-03 바르셀로나 way/643494942)."""
+    rings = non_rhino_utils.get_polygon_parts_from_geojson(geometry)[0]
+    y = (bounds[2] + bounds[3]) * 0.5 + (bounds[3] - bounds[2]) * 1e-4   # 정점 높이를 비켜 간다
+    xs = sorted(a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]) for ring in rings for a, b in zip(ring, ring[1:] + ring[:1]) if (a[1] > y) != (b[1] > y))
+    spans = [(xs[k + 1] - xs[k], (xs[k] + xs[k + 1]) * 0.5) for k in range(0, len(xs) - 1, 2)]
+    return (max(spans)[1], y) if spans else ((bounds[0] + bounds[1]) * 0.5, y)
+
+
+def _get_shapes_kept(shapes):
+    # type: (list) -> list
+    """[(요소, 태그, 형상, bbox)] — 외곽(building)·부분(building:part) → 만들 것 [(요소, 태그, 형상, bbox)].
+    처리: 부분은 안의 점을 바깥 링이 품는 가장 작은 외곽에 붙인다. 땅에서 시작하는 부분의 넓이 합이 외곽의 OSM_PART_COVERAGE 이상이면
+          외곽 대신 부분(외곽 태그를 물려받는다 — _get_part_tags), 아니면 외곽만. 외곽에 안 붙은 부분은 그대로 한 동.
+    building과 building:part를 같이 단 것(뉴욕 타임스스퀘어 23개)은 외곽으로 본다."""
+    outlines = [i for i, s in enumerate(shapes) if "building" in s[1]]
+    grid = non_rhino_utils.GridIndex(constants.CLASSIFY_GRID)
+    area = {}
+    for i in outlines:
+        b = shapes[i][3]
+        grid.add((b[0], b[2], b[1], b[3]), i)
+        area[i] = _get_outer_area(shapes[i][2])
+    owners, ground = {}, {}   # 부분 → 외곽, 외곽 → 땅에서 시작하는 부분 넓이 합
+    for j, (element, tags, geometry, bounds) in enumerate(shapes):
+        if "building" in tags:
+            continue
+        x, y = _get_inner_point(geometry, bounds)
+        hits = [i for i in grid.query(x, y) if shapes[i][3][0] <= x <= shapes[i][3][1] and shapes[i][3][2] <= y <= shapes[i][3][3]
+                and any(non_rhino_utils.is_point_in_ring(x, y, part[0]) for part in non_rhino_utils.get_polygon_parts_from_geojson(shapes[i][2]))]   # 안뜰에 든 부분(덮은 안뜰)도 그 외곽
+        if not hits:
+            continue
+        owner = min(hits, key=area.get)
+        owners[j] = owner
+        part_tags = _get_part_tags(shapes[owner][1], tags)
+        if not get_min_height(part_tags, get_building_height(part_tags)[0]):
+            ground[owner] = ground.get(owner, 0.0) + _get_outer_area(geometry)
+    replaced = {i for i, total in ground.items() if total >= constants.OSM_PART_COVERAGE * area[i]}
+    kept = []
+    for j, shape in enumerate(shapes):
+        owner = owners.get(j)
+        if j in replaced or (owner is not None and owner not in replaced):
+            continue
+        kept.append(shape if owner is None else (shape[0], _get_part_tags(shapes[owner][1], shape[1]), shape[2], shape[3]))
+    return kept
+
+
 def _get_buildings(elements, reference_date):
     # type: (list, str) -> list
-    buildings = []
+    """OSM 요소 → BuildingInfo 목록. 외곽(building)과 부분(building:part)은 _get_shapes_kept가 고른다 — 부분은 자기 높이·떠 있는 높이(min_height)로."""
+    shapes = []
     for element in elements:
         tags = element.get("tags") or {}
-        if "building" not in tags or element["type"] not in ("way", "relation"):
+        if ("building" not in tags and "building:part" not in tags) or element["type"] not in ("way", "relation"):
             continue
         geometry = _get_polygon(element)
-        if geometry is None:
-            continue
+        if geometry is not None:
+            shapes.append((element, tags, geometry, _get_bounds(geometry)))
+    buildings = []
+    for element, tags, geometry, (min_x, max_x, min_y, max_y) in _get_shapes_kept(shapes):
         height, levels, src, grade = get_building_height(tags)
-        min_x, max_x, min_y, max_y = _get_bounds(geometry)
         buildings.append(BuildingInfo(
             building_id=len(buildings) + 1, src_key="osm:%s/%d" % (element["type"], element["id"]), pnu="", usability=get_building_use(tags),
             strct_cd="", grnd_flr=levels, ugrnd_flr=int(_parse_meters(tags.get("building:levels:underground", ""))),
             flr_src="osm" if levels else "", height_m=height, height_src=src, height_grade=grade, attr_flag="", use_apr_day="",
-            status="active", bld_nm=tags.get("name", ""), ngii_kind=tags.get("building", ""), ngii_use="",
+            status="active", bld_nm=tags.get("name", ""), ngii_kind=tags.get("building") or tags.get("building:part", ""), ngii_use="",
             footprint_area=round(_get_outer_area(geometry), 3), total_area=0.0, geometry=geometry, source_id="osm",
-            reference_date=reference_date, min_x=min_x, max_x=max_x, min_y=min_y, max_y=max_y,
+            reference_date=reference_date, min_x=min_x, max_x=max_x, min_y=min_y, max_y=max_y, min_height=get_min_height(tags, height),
         ))
     return buildings
 
@@ -497,7 +571,7 @@ def _get_features(elements, reference_date):
     features = []
     for element in elements:
         tags = element.get("tags") or {}
-        if "building" in tags or element["type"] not in ("node", "way", "relation"):
+        if "building" in tags or "building:part" in tags or element["type"] not in ("node", "way", "relation"):
             continue
         geometry, target = _get_feature_geometry(element, tags)
         if geometry is None:
@@ -1365,10 +1439,10 @@ def get_tile_tags(layer, props, kind):
     kind = MVT 종류(1 점·2 선·3 면). 녹지·시설은 원래 OSM 값(landcover subclass, landuse·park class)을 OSM_GREEN_TAGS·OSM_PUBLIC_USE에서 찾는다."""
     cls, sub = props.get("class") or "", props.get("subclass") or ""
     if layer == "building":
-        if (props.get("render_min_height") or 0) > 0:   # 떠 있는 부분(building:part) — 바닥에서 올리면 겹친다
-            return None
         tags = {"building": "yes", "render_height": props.get("render_height", constants.OSM_FALLBACK_DEFAULT_HEIGHT)}
-        if props.get("hide_3d"):   # 부분이 따로 있는 외곽 — Overpass(building 웨이만 묻는다)처럼 외곽을 쓰고 안의 부분은 get_tile_elements가 뺀다
+        if (props.get("render_min_height") or 0) > 0:   # 떠 있는 부분(building:part) — get_min_height가 바닥 높이로
+            tags["render_min_height"] = props["render_min_height"]
+        if props.get("hide_3d"):   # 부분이 따로 있는 외곽 — 안의 건물은 _get_tile_parts가 부분(building:part)으로 바꾼다
             tags[_OUTLINE] = "yes"
         return tags
     if layer == "transportation":
@@ -1512,16 +1586,17 @@ def get_tile_elements(bounds, on_wait=None):
         for polygon in owned:
             if is_near(polygon[0]):
                 add(dict(items), polygon, 3)
-    return _keep(key, _get_without_parts(elements))
+    return _keep(key, _get_tile_parts(elements))
 
 
-_OUTLINE = "gorani:outline"   # 타일 대체 안에서만 쓰는 표시 — _get_without_parts가 지운다
+_OUTLINE = "gorani:outline"   # 타일 대체 안에서만 쓰는 표시 — _get_tile_parts가 지운다
 
 
-def _get_without_parts(elements):
+def _get_tile_parts(elements):
     # type: (list) -> list
-    """부분이 따로 있는 외곽(hide_3d) 안에 중심이 든 건물(= 그 외곽의 바닥 부분)을 뺀다 — Overpass 경로와 같이 외곽 하나만 남는다.
-    외곽을 버리면 부분이 외곽을 다 덮지 않는 건물의 날개가 통째로 빠졌다(2026-11-19 루브르 — 외곽 6개가 hide_3d)."""
+    """부분이 따로 있는 외곽(hide_3d) 안에 중심이 든 건물을 부분(building:part)으로 바꾼다(새 목록) — 타일에는 외곽·부분 구분이 없다.
+    외곽과 부분 중 무엇을 쓸지는 Overpass 경로와 같이 _get_buildings가 정한다(부분이 외곽을 거의 덮을 때만 부분 —
+    부분이 외곽을 다 덮지 않는 건물의 날개가 통째로 빠지지 않게, 2026-11-19 루브르 — 외곽 6개가 hide_3d)."""
     def rings_of(element):   # [바깥, 구멍…] 경위도
         if element.get("geometry"):
             return [[(p["lon"], p["lat"]) for p in element["geometry"]]]
@@ -1542,7 +1617,9 @@ def _get_without_parts(elements):
             ring = rings_of(element)[0]
             cx, cy = sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring)
             if any(b[0] <= cx <= b[2] and b[1] <= cy <= b[3] and is_inside(cx, cy, rings) for b, (_id, rings) in zip(boxes, outlines)):
-                continue
+                tags = dict(element["tags"])
+                tags["building:part"] = tags.pop("building")
+                element = dict(element, tags=tags)
         kept.append(element)
     return kept
 
@@ -1634,7 +1711,7 @@ def _apply_public_use(buildings, elements):
     for element in elements:
         tags = element.get("tags") or {}
         use = constants.OSM_PUBLIC_USE.get(tags.get("amenity") or tags.get("leisure") or "")
-        if use and "building" not in tags and element["type"] in ("way", "relation"):
+        if use and "building" not in tags and "building:part" not in tags and element["type"] in ("way", "relation"):
             polygon = _get_polygon(element)
             if polygon:
                 areas.append((use, non_rhino_utils.get_polygon_parts_from_geojson(polygon), _get_bounds(polygon)))

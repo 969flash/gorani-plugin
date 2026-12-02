@@ -46,6 +46,7 @@ class BuildingInfo:
     max_x: float
     min_y: float
     max_y: float
+    min_height: float = 0.0   # 떠 있는 부분의 바닥 높이 m(지반 기준, OSM building:part min_height) — 매스는 여기부터 height_m까지. 팩·국내는 0
 
 
 @dataclass
