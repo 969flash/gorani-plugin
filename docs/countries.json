@@ -95,6 +95,47 @@
    ],
    "code_pattern": "\\d{5}",
    "note": "Overture Maps Foundation buildings(Microsoft ML Buildings·OpenStreetMap·Esri 합본) — ODbL 1.0, 'Source: Overture Maps Foundation (buildings, release <판>, ODbL 1.0) — © OpenStreetMap contributors, Microsoft; processed by Gorani'. 높이는 ML 추정. 본토·알래스카·하와이·푸에르토리코 상자. dev_us.py"
+  },
+  {
+   "code": "es",
+   "name": "스페인",
+   "label": "Catastro",
+   "source_id": "catastro",
+   "manifest": "es/manifest.json",
+   "bounds": [
+    [
+     -7.0,
+     35.2,
+     -1.8,
+     43.8
+    ],
+    [
+     -1.8,
+     35.2,
+     4.4,
+     42.4
+    ],
+    [
+     -1.8,
+     42.4,
+     1.75,
+     42.78
+    ],
+    [
+     -9.4,
+     42.1,
+     -7.0,
+     43.8
+    ],
+    [
+     -18.2,
+     27.6,
+     -13.4,
+     29.5
+    ]
+   ],
+   "code_pattern": "\\d{5}",
+   "note": "Dirección General del Catastro INSPIRE Buildings(BuildingPart) — 카탈로그 접근·이용 라이선스 v1.0(가공 결과 재배포 허용, 원본 재배포 금지), 'Fuente: Dirección General del Catastro, INSPIRE Buildings <판>. Datos transformados por Gorani; no constituyen información catastral oficial.' 높이는 층수 × 층고(C). 상자 다섯 = 본토 서부·본토 동부(피레네 아래)·아라곤·카탈루냐 피레네·갈리시아·카나리아 — 프랑스(남부)·포르투갈을 비킨다. 바스크·나바라는 피드에 없다. dev_es.py(gorani-ops)"
   }
  ],
  "_services": "services = 플러그인이 쓰는 외부 주소 덮어쓰기(data_pack.get_service) — overpass(목록)·nominatim·terrain_tiles·mapterhorn·osm_fallback(OpenFreeMap TileJSON). 비우면 내장 상수(constants.OSM_*). 미러가 죽었을 때 판 없이 바꾼다. https만.",

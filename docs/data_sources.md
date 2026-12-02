@@ -346,6 +346,16 @@ Overpass(모든 미러·다시 묻기)가 다 실패할 때만 같은 범위를 
 - 런타임: `countries.json`의 `us` — 상자 넷(`constants.US_BOUNDS` 본토·알래스카·하와이·푸에르토리코). 도로면은 OSM 버퍼, 지형은 Mapterhorn(§6, 못 받으면 Terrain Tiles).
 - 갱신: Overture 새 판 → `constants.OVERTURE_RELEASE` 바꾸고 `fetch`(주 parquet 다시) → `build`(판이 다르면 다시 만든다) → `upload`.
 
+### 스페인 — 카탈로그(Catastro) INSPIRE 건물 팩 (`es/`, 경위도, 2026-12-03)
+
+| 항목 | 원천 | 팩 | 비고 |
+|---|---|---|---|
+| 건물 | Dirección General del Catastro **INSPIRE Buildings(BU)** — ATOM 피드(`ES.SDGC.BU.atom.xml` → 사무소 52곳 → 시정촌 zip, GML 3). `building.gml`(용도 `currentUse`·`dateOfConstruction`·상태·호수) + `buildingpart.gml`(부분 외곽·`numberOfFloorsAboveGround`·`numberOfFloorsBelowGround`). 좌표계는 파일마다 EPSG:25829·25830·25831, 카나리아 32628. 2026-08-21판(연 2회 갱신) | `dev_es.py catalog → build → upload`(gorani-ops) → HF `es/es<INE 시정촌 5자리>_context.db.xz` + `es/manifest.json`. 카탈로그 코드 → INE는 OVC 코드표(마드리드 28900 → 28079). **부분마다 한 행**(`src_key` = `catastro:<부분 localId>`), 높이 = 지상층수 × 국내 층고 모델(`FLOOR_HEIGHT_MODEL`, C — **실측 높이 없음**), 지하층 → `ugrnd_flr`, `currentUse` → `ngii_kind`와 대분류(주거는 호수 1이면 단독), 건축연도 → `use_apr_day` | 전체 빌드(2026-12-03): **7,610팩, 건물 1,250만 동(층수 있음 98.8 %) → 부분 3,761만 행, xz 2.60 GB**(원본 zip 6.52 GB, DB 18.1 GB), 실패 0, 2시간 53분(작업 6, 받기가 병목). 마드리드 80만 행·xz 58 MB, 바르셀로나 28만 행·21 MB. 지상층 0인 부분(마당·처마·지하만, 81만)과 폐허·계획 건물은 뺀다. 39103 'CDAD CAM CAB'(공동 관리지)는 INE 코드가 없어 뺀다 |
+
+- 라이선스: 카탈로그 '접근·이용 라이선스' v1.0(2016-07, https://www.catastro.hacienda.gob.es/webinspire/documentos/Licencia.pdf) — **가공(transformación)한 결과의 공개·상업 이용은 허용, 원본 그대로의 재배포는 금지.** 팩은 부분 고르기·층수 → 높이·좌표 변환·SQLite로 가공한 것이다(주인 확인 2026-12-03). 가공본을 'cartografía catastral'·'información catastral'처럼 카탈로그 제품으로 부르지 않는다. 고지(팩 `data_sources.note`, 도면 출처 줄): "Fuente: Dirección General del Catastro, INSPIRE Buildings <판>. Datos transformados por Gorani (partes de edificio, altura estimada a partir del número de plantas); no constituyen información catastral oficial."
+- 범위: 바스크(알라바·비스카야·기푸스코아)·나바라는 카탈로그 피드에 없다(각자 ATOM, 같은 INSPIRE 스키마 — 나중에). 그 지역은 상자 안이라 `es`가 골라지지만 팩이 없어 OSM으로 만든다.
+- 런타임: `countries.json`의 `es` — 상자 다섯(본토 서부·본토 동부(북위 42.4 아래)·아라곤·카탈루냐 피레네(42.78 아래)·갈리시아·카나리아). 프랑스 상자와 겹치는 남프랑스(페르피냥·몽펠리에·툴루즈)와 포르투갈을 비키도록 나눴다 — 작은 상자가 이기므로 바르셀로나는 `es`, 페르피냥은 `fr`. 국경 근처(브라간사·안도라·지브롤터)는 `es`가 골라져도 팩이 없으면 OSM. 0.3.5 이후 판은 코드 수정 없이 읽는다(0.4.0 태그 코드로 받기·sha256·나라 고르기·건물 읽기와 Rhino 8 생성 확인: 마드리드 솔 R=300 OSM만 617동·높이 있음 24.3 % → 팩 3,652부분·층수 99.9 %). 0.4.0 범례 문구 'Catastro measured height (B) and floors (C)'는 공통 문구라 B가 없어도 B를 적는다.
+
 ---
 
 ## 6. 해외 지형 — Mapterhorn (Global 모드, 2026-11-14)
