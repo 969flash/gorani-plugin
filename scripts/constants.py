@@ -697,6 +697,7 @@ CTX_LAYERS = {   # 이름: (RGB)
     "Bridges": (150, 150, 150), "Zoning": (200, 120, 40), "QA::cadastre_mismatch": (255, 0, 255), "Ref": (0, 0, 0),
     "Site::ground": (236, 150, 120), "Site::lots": (235, 140, 140), "Terrain::site_flat": (214, 196, 170), "Terrain::site_wall": (150, 140, 128), "Terrain::site_original": (236, 232, 222), "Site::original": (236, 232, 222), "Site::original::Terrain": (236, 232, 222), "Site::original::Green": (228, 235, 226),
     "Terrain::block": (200, 192, 180),   # 지형을 바닥까지 채우기 — 지형 덩어리 옆면·바닥
+    "Terrain::contours": (160, 130, 95), "Terrain::contours::main": (160, 130, 95), "Terrain::contours::index": (110, 80, 50),   # 원천 등고선(주곡선·계곡선) — 밝은 지형 위에서 보이게 갈색, 계곡선은 진하게(베이스맵 09_contour와 같은 구분)
     "Roads::sidewalk": (206, 202, 192), "Roads::curb": (150, 148, 142),   # 인도·교통섬(차도보다 연석 높이만큼 위)·연석 옆면
     "Roads::marking_white": (245, 245, 240), "Roads::marking_yellow": (240, 190, 40), "Roads::marking_blue": (40, 110, 210),   # 노면표시(색 = 칠 색)
     "Rail::ballast": (150, 142, 132), "Rail::sleepers": (196, 192, 184), "Rail::rails": (70, 72, 76), "Rail::platform": (180, 176, 168), "Rail::roof": (120, 124, 130),
@@ -707,6 +708,7 @@ CTX_LAYERS = {   # 이름: (RGB)
 # CTX::Zoning 하위 레이어 — overlays theme → 'CTX::Zoning::<이름>::<종류>'. 종류는 용도지역이면 현황도 11 범례 이름, 나머지는 overlay.kind.
 # 색은 현황도 11~13 범례 색(context_baker.get_layer_rgb). 현황도에 없는 theme(건축선 notice_road)은 넣지 않는다.
 ZONING_LAYERS = {"zone": "용도지역", "district": "용도지구", "area": "용도구역", "facility": "도시계획시설", "plan": "지구단위계획"}
+CTX_DESKTOP_ONLY_LAYERS = ("Terrain::contours",)   # 웹판(context.glb·페이지 뷰어)에서 뺀다 — 등고선은 데스크톱 파일로만(deliverables B.4, 보안관리규정 별표1 온라인 표시 제한)
 CTX_HIDDEN_LAYERS = ("Terrain::site_original", "Site::original", "Site::lots", "Terrain::mesh")   # 처음 만들 때 끈다(평탄화 전 원지형·대상지 면 아래 원래 지형·녹지·합필 전 필지 — 필요할 때 켜 본다). 사용자가 켠 뒤로는 건드리지 않는다
 # 베이스맵 레이어 순서·K톤(0~100)·선두께 mm(1:5000, 1:1000). fill=None이면 선만.
 BM_LAYERS = [

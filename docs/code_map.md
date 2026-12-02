@@ -359,6 +359,7 @@ Rhino 7에는 CPython 3이 없다(IronPython 2.7). 엔진은 SketchUp판 사이�
 | `CTX::Site::original::Terrain`·`::Green` | Mesh | 지형·녹지 색 | `KIND`=natural | 대상지 면 아래 원래 지형·녹지 — 부모 `Site::original` 꺼 둠(평평하게 끔일 때) |
 | `CTX::Terrain::site_flat` / `::site_wall` / `::site_original`(꺼짐) | Mesh | 214,196,170 / 150,140,128 / 236,232,222 | `LEVEL_M`·`LEVEL_SRC`(site_edge_mean 등)·`KIND`(flattened·edge_wall·natural) | 평탄화 옵션일 때만(2026-10-10) |
 | `CTX::Terrain::block` | Mesh | 200,192,180 | `KIND`(block)·`BASE_M` | 지형을 바닥까지 채우기(`terrain_block`, 기본 켬) — 지형 옆면·바닥 |
+| `CTX::Terrain::contours::main` / `::index` | PolylineCurve(표고 높이) | 160,130,95 / 110,80,50 | `ELEV_M`·`KIND`(main·index)·`GUBUN`(주곡선·계곡선)·`SRC` | 원천 등고선(`context_geometry.get_contour_lines` — TIN 입력과 같은 선, 범위 링으로 자름). 국내만 — 해외 격자 지형은 원천 등고선이 없어 넣지 않는다(Rhino `_Contour`). 메시판(Rhino 7·SketchUp·Blender·Archicad)은 레이어마다 객체 하나, 웹판은 뺀다(`CTX_DESKTOP_ONLY_LAYERS`, deliverables B.4) |
 | `CTX::Water` | Mesh(평면) | 46,125,224 | `NAME`·`LEVEL_M`·`LEVEL_SRC` | P0 |
 | `CTX::Roads` / `::centerline` | Mesh / PolylineCurve | 168,168,162 | 메시 `SRC`; 중심선 `WIDTH_M`·`LANES`·`NAME` | P0 |
 | `CTX::Roads::sidewalk` / `::curb` | Mesh | 206,202,192 / 150,148,142 | `SRC` / `KIND`(curb)·`HEIGHT_M` | 인도·교통섬·OSM 보행로 / 차도 둘레 연석 옆면(2026-11-08) |
