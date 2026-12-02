@@ -162,27 +162,30 @@ class TileFallbackTest(unittest.TestCase):
         self.assertEqual(tags("landcover", {"class": "wood", "subclass": "forest"}, 3), {"landuse": "forest"})
         self.assertEqual(tags("poi", {"class": "railway", "subclass": "subway", "name": "Odéon"}, 1), {"railway": "station", "name": "Odéon"})
         self.assertIsNone(tags("poi", {"class": "railway", "subclass": "halt", "name": "x"}, 1))
-        self.assertIsNone(tags("building", {"render_height": 30, "render_min_height": 10}, 3))   # 떠 있는 부분
+        floating = tags("building", {"render_height": 30, "render_min_height": 10}, 3)   # 떠 있는 부분 — 그 높이부터
+        self.assertEqual(osm_context.get_min_height(floating, osm_context.get_building_height(floating)[0]), 10.0)
         self.assertEqual(osm_context.get_feature_kind(tags("landuse", {"class": "school"}, 3), True), ("public", "school_lot"))
         self.assertEqual(osm_context.get_building_height({"building": "yes", "render_height": 18})[2:], ("openfreemap_height", "C"))
         self.assertEqual(osm_context.get_building_height({"building": "yes", "render_height": 5})[2:], ("default", "D"))   # OpenMapTiles 기본값
         self.assertEqual(osm_context.get_tile_date(TEMPLATE), "2026-11-01")
 
-    def test_outline_keeps_wings_and_drops_parts(self):
-        """부분이 따로 있는 외곽(hide_3d)은 남기고 그 안의 부분만 뺀다 — 안뜰에 따로 선 건물·이웃은 남는다(2026-11-19 루브르 날개가 빠졌다)."""
+    def test_outline_marks_parts(self):
+        """부분이 따로 있는 외곽(hide_3d) 안의 건물은 부분(building:part)으로 — 안뜰에 따로 선 건물·이웃은 그대로(2026-11-19 루브르).
+        외곽과 부분 중 무엇을 쓸지는 _get_buildings가 정한다(test_osm_context.test_building_parts)."""
         def ring(x0, y0, x1, y1):
             return [{"lon": x, "lat": y} for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0))]
         outline_tags = osm_context.get_tile_tags("building", {"render_height": 25, "hide_3d": True}, 3)
         self.assertEqual(outline_tags["building"], "yes")
         elements = [
             {"id": 1, "type": "relation", "tags": outline_tags, "members": [{"role": "outer", "geometry": ring(0, 0, 10, 10)}, {"role": "inner", "geometry": ring(3, 3, 7, 7)}]},
-            {"id": 2, "type": "way", "tags": {"building": "yes", "render_height": 30}, "geometry": ring(0.5, 0.5, 2.5, 2.5)},   # 외곽 안 부분 — 뺀다
+            {"id": 2, "type": "way", "tags": {"building": "yes", "render_height": 30}, "geometry": ring(0.5, 0.5, 2.5, 2.5)},   # 외곽 안 부분
             {"id": 3, "type": "way", "tags": {"building": "yes", "render_height": 21}, "geometry": ring(4, 4, 6, 6)},           # 안뜰의 피라미드 — 남긴다
             {"id": 4, "type": "way", "tags": {"building": "yes", "render_height": 12}, "geometry": ring(20, 20, 22, 22)},       # 이웃 — 남긴다
             {"id": 5, "type": "way", "tags": {"highway": "footway"}, "geometry": ring(1, 1, 2, 2)[:2]},                       # 건물 아님 — 남긴다
         ]
-        kept = osm_context._get_without_parts(elements)
-        self.assertEqual([e["id"] for e in kept], [1, 3, 4, 5])
+        kept = osm_context._get_tile_parts(elements)
+        self.assertEqual([e["id"] for e in kept], [1, 2, 3, 4, 5])
+        self.assertEqual([e["id"] for e in kept if "building:part" in e["tags"]], [2])
         self.assertNotIn(osm_context._OUTLINE, kept[0]["tags"])   # 내부 표시는 지운다
 
     def test_seams(self):

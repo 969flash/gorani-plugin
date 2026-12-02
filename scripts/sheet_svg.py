@@ -1258,7 +1258,8 @@ def get_axo_scene(data, view, box, ground="block"):
             rings = [ring for ring in rings if len(ring) >= 3]
             if rings and len(rings[0]) >= 3:
                 base = min(ground_z(x, y) for x, y in rings[0]) if terrain else 0.0   # 3D와 같이 발자국 최저 지반
-                pieces.append((rings, base, height, on_site))
+                low = float(getattr(building, "min_height", 0.0) or 0.0)   # 떠 있는 부분(OSM building:part) — 높이보다 낮다(osm_context.get_min_height)
+                pieces.append((rings, base + low, height - low, on_site))
 
     def screen(x, y, z):
         dx, dy = x - cx, y - cy

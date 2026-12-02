@@ -1496,15 +1496,17 @@ def build_buildings(prepared, tin_mesh):
         attrs = get_building_attrs(b, height_src)
         building_geo = rg.Brep() if as_brep else rg.Mesh()   # 멀티폴리곤 파트도 한 동 = 한 객체(UserText 한 벌)
         made = 0
+        low, top_z = float(b.min_height or 0), float(b.height_m)   # 떠 있는 부분(OSM building:part min_height)은 그 높이부터
         for part in parts:
-            part_geo = make_part(part, origin, base_z, float(b.height_m))
+            part_geo = make_part(part, origin, base_z + low, top_z - low)
             if part_geo is None:
                 continue
             building_geo.Append(part_geo)
             made += 1
         if made:
             items.append(BakeItem(_layer("Buildings"), building_geo, attrs, b.bld_nm))
-            roofs.append(([[[(p.X, p.Y) for p in get_local_pts(ring, origin)] for ring in part] for part in parts], base_z, float(b.height_m), b.grnd_flr))
+            roofs.append(([[[(p.X, p.Y) for p in get_local_pts(ring, origin)] for ring in part] for part in parts], base_z + low, top_z - low,
+                          round((b.grnd_flr or 0) * (top_z - low) / top_z)))
         counts["parts"] += made
         if not made:
             # 자기교차 발자국 → 캡·Extrusion 모두 실패 (벤치 8,517동 중 2) — 건너뛰고 기록

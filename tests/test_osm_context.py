@@ -187,6 +187,44 @@ class ParseTest(unittest.TestCase):
         for value in constants.OSM_PUBLIC_USE:   # Overpass가 시설 면을 받아 와야 용도를 줄 수 있다
             self.assertIn(value, constants.OSM_OVERPASS_QUERY)
 
+    def test_building_parts(self):
+        """외곽을 거의 덮는 부분(building:part)은 외곽 대신 각자 높이로, 덜 덮으면 외곽만, 외곽 없는 부분은 그대로(마드리드 카탈로그 수입본)."""
+        non_rhino_utils.set_projection(2.29, 48.86)
+        try:
+            def ring(x0, y0, x1, y1):   # m → 경위도(대략)
+                lng, lat = lambda x: 2.29 + x / 73300.0, lambda y: 48.86 + y / 111250.0
+                return [{"lon": lng(x), "lat": lat(y)} for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0))]
+
+            def way(element_id, tags, box):
+                return {"type": "way", "id": element_id, "tags": tags, "geometry": ring(*box)}
+            elements = [
+                way(1, {"building": "apartments", "name": "Casa", "building:levels:underground": "1"}, (0, 0, 20, 20)),   # 외곽 — 부분 셋이 덮는다
+                way(2, {"building:part": "yes", "building:levels": "3"}, (0, 0, 10, 20)),
+                way(3, {"building:part": "yes", "building:levels": "6"}, (10, 0, 20, 20)),
+                way(4, {"building:part": "yes", "building:levels": "5", "building:min_level": "1"}, (20, 5, 23, 15)),   # 길 위로 내민 처마(외곽 밖) — 외곽 없는 부분
+                way(5, {"building:part": "yes", "building:levels": "8", "min_height": "4"}, (2, 2, 8, 8)),             # 외곽 안 떠 있는 부분
+                way(6, {"building": "office", "height": "12"}, (40, 0, 60, 20)),                                         # 외곽 — 탑만 부분(25 %)
+                way(7, {"building:part": "yes", "height": "80"}, (45, 5, 55, 15)),
+                way(8, {"building": "yes", "building:levels": "4"}, (80, 0, 90, 10)),                                    # 부분 없는 외곽 — 그대로
+                way(9, {"building": "yes", "building:levels": "2"}, (100, 0, 110, 10)),                                  # 층수 없는 부분은 외곽 층수
+                way(10, {"building:part": "yes"}, (100, 0, 110, 10)),
+                way(11, {"building:part": "yes", "amenity": "school"}, (200, 0, 210, 10)),                              # 부분은 시설 면이 아니다
+            ]
+            buildings = osm_context._get_buildings(elements, "2026-12-03")
+            got = {b.src_key: b for b in buildings}
+            self.assertEqual(sorted(got), ["osm:way/10", "osm:way/11", "osm:way/2", "osm:way/3", "osm:way/4", "osm:way/5", "osm:way/6", "osm:way/8"])
+            self.assertEqual([(got[k].height_m, got[k].height_src, got[k].min_height) for k in ("osm:way/2", "osm:way/3")],
+                             [(9.9, "osm_levels", 0.0), (18.3, "osm_levels", 0.0)])
+            self.assertEqual((got["osm:way/2"].usability, got["osm:way/2"].bld_nm, got["osm:way/2"].ugrnd_flr, got["osm:way/2"].ngii_kind),
+                             ("02000", "Casa", 1, "apartments"))   # 외곽의 용도·이름·지하층을 물려받는다
+            self.assertEqual((got["osm:way/4"].min_height, got["osm:way/4"].height_m), (2.8, 15.5))   # building:min_level × 층고
+            self.assertEqual((got["osm:way/5"].min_height, got["osm:way/5"].height_m), (4.0, 23.9))
+            self.assertEqual(got["osm:way/6"].height_m, 12.0)   # 덜 덮인 외곽은 외곽 그대로
+            self.assertEqual((got["osm:way/10"].height_m, got["osm:way/10"].height_src), (7.1, "osm_levels"))
+            self.assertEqual(osm_context._get_features(elements, "2026-12-03"), [])
+        finally:
+            non_rhino_utils.set_projection()
+
     def _overpass_with(self, answers, waits=(0.0, 0.0, 0.0), on_wait=None):
         """_fetch가 answers를 차례로 낸다(예외면 raise). 돌려줌: (결과 또는 예외, 부른 주소들)."""
         calls = []

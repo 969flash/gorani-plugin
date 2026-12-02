@@ -292,7 +292,7 @@ Overpass(모든 미러·다시 묻기)가 다 실패할 때만 같은 범위를 
 | 주소 | TileJSON `https://tiles.openfreemap.org/planet` → `tiles[0]`(주간 판 폴더, 2026-11-14: `planet/20261101_080013_pt/{z}/{x}/{y}.pbf`). 매니페스트 `services.osm_fallback`이 덮을 수 있다 |
 | 형식 | MVT(protobuf, OpenMapTiles 스키마 3.16 그대로), z14(최대), extent 4096·버퍼 64. 표준 라이브러리로 푼다(`osm_context.decode_mvt`) |
 | 기준일 | 판 폴더 날짜(OSM 주간 사본) — 출처 `openfreemap`의 `reference_date` |
-| 대응 | `building`(render_height → 높이 C, 기본값 5면 우리 기본 높이 D, hide_3d 외곽·render_min_height > 0 부분은 뺀다, 층수·용도 없음) · `transportation`(class → highway `OSM_FALLBACK_ROAD_CLASSES`, path는 subclass, rail·transit는 subclass, brunnel → bridge·tunnel, 폭은 등급 기본값 `OSM_ROAD_WIDTHS`, 승강장 면은 버스·철도를 가를 수 없어 뺀다) · `water`(ocean·수영장 빼고) · `waterway` · `landcover`·`landuse`·`park`(원래 OSM 값을 `OSM_GREEN_TAGS`·`OSM_PUBLIC_USE`에서 찾는다) · `poi` railway station·subway(역) |
+| 대응 | `building`(render_height → 높이 C, 기본값 5면 우리 기본 높이 D, hide_3d 외곽 안의 건물은 부분(`building:part`)으로 바꿔 Overpass와 같은 규칙(`osm_context._get_buildings`)으로 고른다, render_min_height → 떠 있는 바닥, 층수·용도 없음) · `transportation`(class → highway `OSM_FALLBACK_ROAD_CLASSES`, path는 subclass, rail·transit는 subclass, brunnel → bridge·tunnel, 폭은 등급 기본값 `OSM_ROAD_WIDTHS`, 승강장 면은 버스·철도를 가를 수 없어 뺀다) · `water`(ocean·수영장 빼고) · `waterway` · `landcover`·`landuse`·`park`(원래 OSM 값을 `OSM_GREEN_TAGS`·`OSM_PUBLIC_USE`에서 찾는다) · `poi` railway station·subway(역) |
 | 빠지는 것 | 도로 폭·차로 수, 층수, 건물 용도·이름, 광장(place=square), 가로수·담·횡단보도(디테일 — `osm_detail_missing`). z14 건물은 같은 높이끼리 붙은 것이 한 면으로 합쳐져 있다(파리 타일 162개 피처에 5,938링) |
 | 타일 경계 | 타일마다 도형을 타일 경계로 잘라 버퍼 겹침을 없애고, 경계에 닿은 면은 같은 레이어·태그끼리 정점 붙이기(`OSM_FALLBACK_SEAM_TOLERANCE` 2 단위 ≈ 0.4 m) + 공유 변 지우기(`get_merged_rings`)로 잇는다. Innsbruck 1 km에서 4,034면 중 13변이 경계에 남았다(이웃 타일 단순화 차이) |
 

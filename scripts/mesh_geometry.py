@@ -610,16 +610,18 @@ def build_buildings(prepared, ground):
             counts["fallback_nearest"] += 1
         slope = top - base_z > constants.BUILDING_SLOPE_FLAG
         counts["slope_flagged"] += slope
-        roofs.append((parts, base_z, float(b.height_m), b.grnd_flr))   # 옥상 파라펫·층 구분선(디테일 옵션)
+        low, height = float(b.min_height or 0), float(b.height_m)   # 떠 있는 부분(OSM building:part min_height)은 그 높이부터
+        base_z, height = base_z + low, height - low
+        roofs.append((parts, base_z, height, round((b.grnd_flr or 0) * height / float(b.height_m))))   # 옥상 파라펫·층 구분선(디테일 옵션)
         # [blender-cut] SketchUp(면 채우기 없음)은 동마다 각기둥 하나(prisms)로 넘긴다 — 구멍 있는 면·옆면은 SketchUp이 만든다
         if geometry is None:
-            prisms.append((parts, base_z, float(b.height_m), get_building_attrs(b, b.height_src + ("~slope" if slope else "")), b.bld_nm))
+            prisms.append((parts, base_z, height, get_building_attrs(b, b.height_src + ("~slope" if slope else "")), b.bld_nm))
             counts["parts"] += len(parts)
             continue
         # [/blender-cut]
         made = 0
         for part in parts:
-            added = _add_prism(verts, faces, part, base_z, float(b.height_m))
+            added = _add_prism(verts, faces, part, base_z, height)
             if added:
                 ids.extend([int(b.building_id)] * added)
                 heights.extend([float(b.height_m)] * added)
