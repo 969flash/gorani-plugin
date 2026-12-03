@@ -2880,12 +2880,25 @@ def get_parapet_mesh(buildings, spec):
     return verts, faces
 
 
-def get_floor_rings(buildings, min_floors):
-    # type: (list, int) -> list
-    """층 구분선 — ``[(parts, 바닥 Z, 높이, 지상층수)]`` → ``[([(x, y, z)…], True)]``. 층고 = 높이 ÷ 층수, 1층 위부터 지붕 아래 층까지."""
-    out = []
+def get_floor_count(floors, height, story_height):
+    # type: (object, float, float) -> tuple
+    """층 구분선용 지상층수 → ``(층수, 추정 여부)``. 데이터 층수(1 이상)가 있으면 그대로, 없거나 0이면 높이 ÷ story_height 반올림(최소 1층).
+    높이도 없으면 (0, False). 추정값은 선 그리기에만 쓴다 — 건물 속성·조서·도면은 데이터 층수 그대로."""
+    floors = int(floors or 0)
+    if floors > 0:
+        return floors, False
+    if height <= 0 or story_height <= 0:
+        return 0, False
+    return max(1, int(float(height) / story_height + 0.5)), True
+
+
+def get_floor_rings(buildings, min_floors, story_height):
+    # type: (list, int, float) -> tuple
+    """층 구분선 — ``[(parts, 바닥 Z, 높이, 지상층수)]`` → ``(데이터 층수 선, 추정 층수 선)``, 선은 ``[([(x, y, z)…], True)]``.
+    층고 = 높이 ÷ 층수, 1층 위부터 지붕 아래 층까지. 층수가 없는 동은 높이로 추정(get_floor_count)."""
+    rings, estimated_rings = [], []
     for parts, base, height, floors in buildings:
-        floors = int(floors or 0)
+        floors, estimated = get_floor_count(floors, height, story_height)
         if floors < min_floors or height <= 0:
             continue
         step = float(height) / floors
@@ -2894,8 +2907,8 @@ def get_floor_rings(buildings, min_floors):
                 pts = _get_open_pts(ring)
                 if len(pts) < 3:
                     continue
-                out.extend(([(x, y, base + step * k) for x, y in pts], True) for k in range(1, floors))
-    return out
+                (estimated_rings if estimated else rings).extend(([(x, y, base + step * k) for x, y in pts], True) for k in range(1, floors))
+    return rings, estimated_rings
 
 
 def _get_wall_stations(line, step):

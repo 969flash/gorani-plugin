@@ -444,11 +444,12 @@ def get_detail_meshes(prepared, to_local, z_of):
 def get_roof_details(prepared, roofs):
     # type: (object, list) -> tuple
     """건물 옥상 파라펫·층 구분선(디테일 옵션) — roofs = ``[(로컬 파트 [[외곽, 구멍…]], 바닥 Z, 높이, 지상층수)]``.
-    출력: (파라펫 (verts, faces) 또는 None, 층선 [([(x, y, z)…], True)])."""
+    출력: (파라펫 (verts, faces) 또는 None, 층선 [([(x, y, z)…], True)], 층수 없는 동의 추정 층선 — 같은 꼴)."""
     parapet = non_rhino_utils.get_parapet_mesh([(parts, base + height) for parts, base, height, _f in roofs], constants.PARAPET) \
         if get_detail(prepared, "building_parapet") else None
-    floors = non_rhino_utils.get_floor_rings(roofs, constants.FLOOR_LINE_MIN_FLOORS) if get_detail(prepared, "building_floors") else []
-    return (parapet if parapet and parapet[1] else None), floors
+    floors, estimated = non_rhino_utils.get_floor_rings(roofs, constants.FLOOR_LINE_MIN_FLOORS, constants.FLOOR_LINE_STORY_HEIGHT) \
+        if get_detail(prepared, "building_floors") else ([], [])
+    return (parapet if parapet and parapet[1] else None), floors, estimated
 
 
 def _is_osm_level(f, bridge=False):
@@ -1514,12 +1515,13 @@ def build_buildings(prepared, tin_mesh):
             counts["extrude_failed"] += 1
     counts["extrude_s"] = round(time.time() - t, 3)
     counts["buildings"] = len(buildings) - counts["fallback_skipped"] - counts["extrude_failed"]
-    parapet, floors = get_roof_details(prepared, roofs)   # 옥상 파라펫·층 구분선(디테일 옵션)
+    parapet, floors, estimated = get_roof_details(prepared, roofs)   # 옥상 파라펫·층 구분선(디테일 옵션)
     if parapet:
         items.append(BakeItem(_layer("Buildings::parapet"), _get_rhino_mesh(*parapet), {"KIND": "parapet", "HEIGHT_M": "%g" % constants.PARAPET["height"]}, "parapet"))
-    items += [BakeItem(_layer("Buildings::floors"), rg.PolylineCurve(List[rg.Point3d]([rg.Point3d(*p) for p in pts + pts[:1]])), {"KIND": "floor_line"})
-              for pts, _closed in floors]
-    counts.update(parapet_faces=len(parapet[1]) if parapet else 0, floor_lines=len(floors))
+    for rings, attrs in ((floors, {"KIND": "floor_line"}), (estimated, {"KIND": "floor_line", "FLR_SRC": "estimate"})):   # 층수 없는 동은 높이로 추정한 층선
+        items += [BakeItem(_layer("Buildings::floors"), rg.PolylineCurve(List[rg.Point3d]([rg.Point3d(*p) for p in pts + pts[:1]])), dict(attrs))
+                  for pts, _closed in rings]
+    counts.update(parapet_faces=len(parapet[1]) if parapet else 0, floor_lines=len(floors) + len(estimated), floor_lines_estimated=len(estimated))
     warnings = []
     if skipped:
         warnings.append(_warning("warn", "skipped", tr("건물 {0}동 건너뜀 — 투영·압출 실패", len(skipped)), ", ".join(skipped[:20])))
